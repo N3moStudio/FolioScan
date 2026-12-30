@@ -28,7 +28,7 @@ jobs:
       - name: Check public inputs and test metadata reader
         run: |
           set -euo pipefail
-          if git ls-files | grep -Ei '\.(ipa|mobileprovision|p12|cer|pem|key|zip); then
+          if git ls-files | grep -Ei '\.(ipa|mobileprovision|p12|cer|pem|key|zip)$'; then
             echo "Remove private files from this repository."
             exit 1
           fi
