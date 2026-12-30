@@ -1,0 +1,57 @@
+name: Build scanner test IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scanner:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check public inputs and test metadata reader
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -Ei '\.(ipa|mobileprovision|p12|cer|pem|key|zip)$'; then
+            echo "Remove private files from this repository."
+            exit 1
+          fi
+          python3 -m unittest discover -s Tools
+      - name: Generate project
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcrun swift Tools/Icon.swift
+          xcodegen generate
+      - name: Compile for physical iPhone
+        run: |
+          set -euo pipefail
+          xcodebuild -project FolioScan.xcodeproj -scheme FolioScan -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build
+          app=build/DerivedData/Build/Products/Release-iphoneos/FolioScan.app
+          test -x "$app/FolioScan"
+          xcrun lipo -verify_arch arm64 "$app/FolioScan"
+          /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" "$app/Info.plist"
+          mkdir -p build/Payload
+          ditto "$app" build/Payload/FolioScan.app
+          cd build
+          /usr/bin/zip -qry FolioScan-unsigned.ipa Payload
+          unzip -tq FolioScan-unsigned.ipa
+          python3 ../Tools/metadata.py FolioScan-unsigned.ipa --expect-id com.n3mostudio.folioscan
+          shasum -a 256 FolioScan-unsigned.ipa > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FolioScan-scanner-only-${{ github.run_number }}
+          path: |
+            build/FolioScan-unsigned.ipa
+            build/SHA256SUMS
+          retention-days: 3
+          if-no-files-found: error
