@@ -3,68 +3,82 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: macOS build host
+        description: Standard GitHub-hosted macOS image
         type: choice
-        default: macos-15
-        options:
-          - macos-15
-          - macos-26-intel
-          - xcode-27
-          - macos-26
+        default: macos-26
+        options: [macos-26, macos-26-intel, macos-15]
   push:
     branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: scanner-${{ github.ref }}-${{ inputs.runner || 'macos-15' }}
+  group: native-${{ github.ref }}-${{ inputs.runner || 'macos-26' }}
   cancel-in-progress: true
 jobs:
   scanner:
-    runs-on: ${{ inputs.runner || 'macos-15' }}
-    timeout-minutes: 20
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 35
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check public inputs and test metadata reader
+      - name: Verify public inputs and test packaging tools
         run: |
           set -euo pipefail
-          if git ls-files | grep -Ei '\.(ipa|mobileprovision|p12|cer|pem|key|zip)$'; then
-            echo "Remove private files from this repository."
+          if git ls-files | grep -Ei '\.(ipa|mobileprovision|p12|cer|pem|key|zip|dylib)$|\.(app|framework|xcframework)/'; then
+            echo "Unexpected private inputs or binaries"
             exit 1
           fi
-          python3 -m unittest discover -s Tools
+          python3 -m unittest discover -s Tools -v
       - name: Generate project
         run: |
+          set -euo pipefail
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
           command -v xcodegen || brew install xcodegen
-          xcrun swiftc Sources/AccessState.swift Tests/AccessChecks.swift -o "$RUNNER_TEMP/access-tests"
-          "$RUNNER_TEMP/access-tests"
           xcrun swift Tools/Icon.swift
           xcodegen generate
-      - name: Compile for physical iPhone
+      - name: Compile native framework and iPhone app
         run: |
           set -euo pipefail
-          xcodebuild -project FolioScan.xcodeproj -scheme FolioScan -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build
-          app=build/DerivedData/Build/Products/Release-iphoneos/FolioScan.app
-          test -x "$app/FolioScan"
-          xcrun lipo -verify_arch arm64 "$app/FolioScan"
-          /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" "$app/Info.plist"
-          /usr/libexec/PlistBuddy -c "Print :NSFaceIDUsageDescription" "$app/Info.plist"
-          mkdir -p build/Payload
-          ditto "$app" build/Payload/FolioScan.app
-          cd build
-          /usr/bin/zip -qry FolioScan-unsigned.ipa Payload
-          unzip -tq FolioScan-unsigned.ipa
-          python3 ../Tools/metadata.py FolioScan-unsigned.ipa --expect-id com.n3mostudio.folioscan
-          shasum -a 256 FolioScan-unsigned.ipa > SHA256SUMS
+          for scheme in FolioScanKit FolioScan; do
+            xcodebuild -quiet -project FolioScan.xcodeproj -scheme "$scheme" -configuration Release \
+              -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build
+          done
+      - name: Verify ARM64, metadata and package integrity
+        run: bash Tools/package.sh
       - uses: actions/upload-artifact@v4
+        id: upload
         with:
-          name: FolioScan-scanner-only-${{ github.run_number }}
+          name: FolioScan-demo-unsigned-${{ github.run_number }}
           path: |
             build/FolioScan-unsigned.ipa
             build/SHA256SUMS
           retention-days: 3
           if-no-files-found: error
+      - name: Record download and verify installed simulator
+        id: device
+        env:
+          DOWNLOAD: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          echo "[Unsigned FolioScan demo]($DOWNLOAD)" >> "$GITHUB_STEP_SUMMARY"
+          xcrun simctl list devices available
+          id=$(xcrun simctl list devices available --json | python3 Tools/simulator.py)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          if [[ -z "$id" ]]; then
+            echo "::warning::No compatible iPhone simulator installed"
+            echo "Simulator tests skipped. No installed iOS 17+ iPhone runtime." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Run unit, PDF and UI lifecycle tests
+        if: steps.device.outputs.id != ''
+        env:
+          DEVICE: ${{ steps.device.outputs.id }}
+        run: |
+          set -euo pipefail
+          xcodebuild -quiet -project FolioScan.xcodeproj -scheme FolioScan -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/Simulator \
+            -parallel-testing-enabled NO -resultBundlePath build/SimulatorTests.xcresult test

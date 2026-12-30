@@ -38,3 +38,20 @@ struct AccessState {
 
     mutating func lock() { phase = .locked }
 }
+
+enum CameraPermission {
+    case authorized, undetermined, denied, restricted
+
+    enum Action: Equatable {
+        case capture, request, explainDenial, unavailable
+    }
+
+    func action(supported: Bool) -> Action {
+        guard supported else { return .unavailable }
+        switch self {
+        case .authorized: return .capture
+        case .undetermined: return .request
+        case .denied, .restricted: return .explainDenial
+        }
+    }
+}
