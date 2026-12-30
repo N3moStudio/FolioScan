@@ -11,18 +11,21 @@ struct ScannerSettings: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if access.isOpen, let destination {
-                    if phase == .active {
-                        destination()
-                    } else {
-                        Image(systemName: "lock.fill").accessibilityLabel("Locked")
+            Form {
+                Section("Documents") {
+                    Label("Saved on this iPhone", systemImage: "internaldrive")
+                    Text("Share a PDF to Files to keep a copy before removing FolioScan.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
+                    NavigationLink {
+                        about
+                    } label: {
+                        Label("About", systemImage: "info.circle")
                     }
-                } else {
-                    settings
                 }
             }
-            .navigationTitle(access.isOpen && destination != nil ? "Instagram" : "Settings")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -45,42 +48,60 @@ struct ScannerSettings: View {
         .onDisappear { lock() }
     }
 
-    private var settings: some View {
-        Form {
-            Section {
-                LabeledContent("Native view", value: destination == nil ? "Unavailable" : "Included")
-                if access.isOpen && destination == nil {
-                    Label("Device authentication passed", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.teal)
-                    Button("Lock again") { lock() }
+    private var about: some View {
+        VStack(spacing: 0) {
+            if access.isOpen, let destination {
+                if phase == .active {
+                    destination()
                 } else {
-                    Button(action: authenticate) {
-                        HStack {
-                            Label(destination == nil ? "Test device authentication" : "Open Instagram",
-                                  systemImage: "faceid")
-                            if access.isChecking { Spacer(); ProgressView() }
+                    Image(systemName: "lock.fill").accessibilityLabel("Locked")
+                }
+            } else {
+                Form {
+                    Section("FolioScan") {
+                        LabeledContent("Version", value: appInfo("CFBundleShortVersionString"))
+                        LabeledContent("Build", value: appInfo("CFBundleVersion"))
+                    }
+                    Section {
+                        Button(action: authenticate) {
+                            HStack {
+                                Label("II", systemImage: "faceid")
+                                Spacer()
+                                if access.isChecking {
+                                    ProgressView()
+                                } else if destination == nil {
+                                    Text("Unavailable").foregroundStyle(.secondary)
+                                }
+                            }
                         }
-                    }.disabled(access.isChecking || phase != .active)
+                        .accessibilityLabel("II, Instagram")
+                        .accessibilityHint(destination == nil
+                            ? "Test device authentication. Instagram is unavailable in this build."
+                            : "Authenticate to open Instagram.")
+                        .disabled(access.isChecking || access.isOpen || phase != .active)
+                        if access.isOpen {
+                            Label("Device authentication passed", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.teal)
+                            Button("Lock again") { lock() }
+                        }
+                        if let message {
+                            Text(message).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } footer: {
+                        Text(destination == nil
+                            ? "Instagram is not included in this build. Tap II to test Face ID or your iPhone passcode."
+                            : "Authenticate to open Instagram. Leaving FolioScan locks it again.")
+                    }
                 }
-                if let message {
-                    Text(message).font(.footnote).foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("Instagram")
-            } footer: {
-                Text(destination == nil
-                     ? "Instagram is not included in this build. You can check Face ID or your iPhone passcode here."
-                     : "Verify your identity to open Instagram. Leaving FolioScan locks it again.")
-            }
-            Section("Documents") {
-                Label("Saved on this iPhone", systemImage: "internaldrive")
-                Text("Share a PDF to Files to keep a copy before removing FolioScan.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("FolioScan") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
             }
         }
+        .navigationTitle(access.isOpen && destination != nil ? "II" : "About")
+        .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { lock() }
+    }
+
+    private func appInfo(_ key: String) -> String {
+        Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "—"
     }
 
     private func authenticate() {
