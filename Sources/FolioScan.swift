@@ -2,19 +2,38 @@ import SwiftUI
 import VisionKit
 import PDFKit
 
+#if !SWIFT_PACKAGE
 @main
 struct FolioScanApp: App {
     var body: some Scene {
-        WindowGroup { LibraryView().tint(.teal) }
+        WindowGroup { FolioScanHome() }
+    }
+}
+
+#endif
+
+/// The optional destination is constructed only after successful device authentication.
+public struct FolioScanHome: View {
+    private let destination: (() -> AnyView)?
+
+    public init() { destination = nil }
+
+    public init<Content: View>(@ViewBuilder instagram: @escaping () -> Content) {
+        destination = { AnyView(instagram()) }
+    }
+
+    public var body: some View {
+        LibraryView(destination: destination).tint(.teal)
     }
 }
 
 private enum Panel: Identifiable {
-    case camera, review, test
+    case camera, review, settings
     var id: String { String(describing: self) }
 }
 
 private struct LibraryView: View {
+    let destination: (() -> AnyView)?
     @State private var files: [URL] = []
     @State private var pages: [UIImage] = []
     @State private var panel: Panel?
@@ -64,8 +83,8 @@ private struct LibraryView: View {
             .searchable(text: $query, prompt: "Find a PDF")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { panel = .test } label: { Image(systemName: "lock.circle") }
-                        .accessibilityLabel("Test the code screen")
+                    Button { panel = .settings } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -106,8 +125,8 @@ private struct LibraryView: View {
                 }.ignoresSafeArea()
             case .review:
                 Review(pages: $pages, title: $title, save: save)
-            case .test:
-                CodeTest()
+            case .settings:
+                ScannerSettings(destination: destination)
             }
         }
         .alert("Scanner", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {

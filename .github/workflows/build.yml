@@ -1,12 +1,13 @@
-name: Build scanner test IPA
+name: Build FolioScan for iPhone
 on:
   workflow_dispatch:
     inputs:
       runner:
         description: macOS build host
         type: choice
-        default: macos-26-intel
+        default: macos-15
         options:
+          - macos-15
           - macos-26-intel
           - xcode-27
           - macos-26
@@ -15,11 +16,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: scanner-${{ github.ref }}-${{ inputs.runner || 'macos-26-intel' }}
+  group: scanner-${{ github.ref }}-${{ inputs.runner || 'macos-15' }}
   cancel-in-progress: true
 jobs:
   scanner:
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +37,9 @@ jobs:
       - name: Generate project
         run: |
           xcodebuild -version
-          brew install xcodegen
+          command -v xcodegen || brew install xcodegen
+          xcrun swiftc Sources/AccessState.swift Tests/AccessChecks.swift -o "$RUNNER_TEMP/access-tests"
+          "$RUNNER_TEMP/access-tests"
           xcrun swift Tools/Icon.swift
           xcodegen generate
       - name: Compile for physical iPhone
@@ -49,6 +52,7 @@ jobs:
           test -x "$app/FolioScan"
           xcrun lipo -verify_arch arm64 "$app/FolioScan"
           /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSFaceIDUsageDescription" "$app/Info.plist"
           mkdir -p build/Payload
           ditto "$app" build/Payload/FolioScan.app
           cd build

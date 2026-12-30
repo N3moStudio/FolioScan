@@ -13,3 +13,6 @@
 build/
 DerivedData/
 __pycache__/
+
+.build/
+.swiftpm/

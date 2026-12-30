@@ -1,0 +1,26 @@
+name: Check scanner and authentication
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Swift package, app and build tools
+        run: |
+          set -euo pipefail
+          swift --version
+          swift package dump-package >/dev/null
+          swiftc -frontend -parse Sources/*.swift
+          swiftc -frontend -parse Tools/Icon.swift
+      - name: Verify authentication state changes
+        run: |
+          set -euo pipefail
+          swiftc Sources/AccessState.swift Tests/AccessChecks.swift -o "$RUNNER_TEMP/access-tests"
+          "$RUNNER_TEMP/access-tests"
+      - name: Test metadata checks
+        run: python3 -m unittest discover -s Tools
