@@ -26,10 +26,11 @@ struct ScannerSettings: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var gate = AccessGate()
-    @State private var showingAbout = false
+    @State private var path: [String] = []
 
     var body: some View {
-        NavigationStack {
+        let presenting = gate.isOpen && destination != nil
+        NavigationStack(path: $path) {
             Form {
                 Section {
                     Label("Saved on this iPhone", systemImage: "internaldrive")
@@ -56,6 +57,9 @@ struct ScannerSettings: View {
                 }
             }
         }
+        .onChange(of: path) { _, path in
+            if path.isEmpty { gate.lock() }
+        }
         .onChange(of: phase, initial: true) { _, newPhase in
             switch newPhase {
             case .active: gate.becameActive()
@@ -67,7 +71,7 @@ struct ScannerSettings: View {
             gate.backgrounded()
         }
         .fullScreenCover(isPresented: Binding(
-            get: { gate.isOpen && destination != nil },
+            get: { presenting },
             set: { if !$0 { gate.lock() } }
         ), onDismiss: { gate.lock() }) {
             if let destination {
@@ -111,11 +115,6 @@ struct ScannerSettings: View {
         }
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { showingAbout = true }
-        .onDisappear {
-            showingAbout = false
-            if !gate.isOpen || destination == nil { gate.lock() }
-        }
     }
 
     private var status: String {
@@ -142,7 +141,7 @@ struct ScannerSettings: View {
     private func authenticate() {
         let reason = destination?.kind == .instagram ? "Open Instagram in FolioScan." : "Verify your identity in FolioScan."
         Task { @MainActor in
-            guard showingAbout, phase == .active else { return }
+            guard path.last == "about", phase == .active else { return }
             await gate.unlock(using: LocalChallenge(), reason: reason)
         }
     }
@@ -177,9 +176,21 @@ struct ProtectedView: View {
             }
         }
         .interactiveDismissDisabled()
-        .onAppear {
-            if gate.isOpen && phase == .active && content == nil { content = destination.makeView() }
+        .onChange(of: phase, initial: true) { _, newPhase in
+            switch newPhase {
+            case .active:
+                if gate.isOpen && content == nil { content = destination.makeView() }
+            case .inactive:
+                gate.resignedActive()
+                content = nil
+            default:
+                gate.backgrounded()
+                content = nil
+            }
         }
-        .onDisappear { content = nil; gate.lock() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            gate.backgrounded()
+            content = nil
+        }
     }
 }

@@ -60,3 +60,38 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(result.files.map(\.title), ["Legacy"])
     }
 }
+
+extension StoreTests {
+    func testDiskBackedReviewRotationOrderAndCleanup() throws {
+        var review: Draft? = try Draft()
+        let first = try XCTUnwrap(review).store(Data([1]))
+        let second = try XCTUnwrap(review).store(Data([2]))
+        var pages = [first, second]
+        pages.reverse()
+        pages[0].rotate()
+        XCTAssertEqual(pages[0].rotation, 90)
+        for _ in 0..<3 { pages[0].rotate() }
+        XCTAssertEqual(pages[0].rotation, 0)
+        pages.removeLast()
+        XCTAssertEqual(pages.first?.id, second.id)
+        guard case .photo(let url) = second.source else { return XCTFail("Expected a staged image") }
+        XCTAssertEqual(try Data(contentsOf: url), Data([2]))
+        review = nil
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testFailedMoveLeavesOriginalAndSearchIndex() async throws {
+        let store = library()
+        let original = try await store.save(Data([1]), title: "Original", folder: nil)
+        try await store.saveText("Stays here", for: original)
+        try await store.makeFolder("Archive")
+        try await store.save(Data([2]), title: "Original", folder: "Archive")
+        do {
+            try await store.relocate(original, title: "Original", folder: "Archive")
+            XCTFail("Should not overwrite a file in another folder")
+        } catch ScanIssue.duplicate {}
+        let found = try await store.list(query: "stays")
+        XCTAssertEqual(found.files.map(\.url), [original.url])
+        XCTAssertEqual(try Data(contentsOf: original.url), Data([1]))
+    }
+}

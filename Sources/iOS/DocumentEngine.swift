@@ -3,38 +3,6 @@ import Vision
 import ImageIO
 import UIKit
 
-struct Page: Identifiable, Sendable {
-    enum Source: Hashable, Sendable {
-        case photo(URL)
-        case pdf(URL, Int)
-    }
-    let id = UUID()
-    let source: Source
-    var rotation = 0
-    mutating func rotate() { rotation = (rotation + 90) % 360 }
-}
-
-/// A review owns only URLs. Its full-resolution pages never become an array of UIImages.
-final class Draft {
-    private let directory: URL
-    private static let base = FileManager.default.temporaryDirectory
-        .appendingPathComponent("FolioScan-Drafts", isDirectory: true)
-
-    init() throws {
-        directory = Self.base.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                                               attributes: [.protectionKey: FileProtectionType.complete])
-    }
-
-    deinit { try? FileManager.default.removeItem(at: directory) }
-
-    func store(_ data: Data) throws -> Page {
-        let url = directory.appendingPathComponent(UUID().uuidString + ".jpg")
-        try data.write(to: url, options: [.withoutOverwriting, .completeFileProtection])
-        return Page(source: .photo(url))
-    }
-}
-
 enum PageImages {
     static func decode(_ data: Data, maxPixels: Int) throws -> UIImage {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw ScanIssue.page }

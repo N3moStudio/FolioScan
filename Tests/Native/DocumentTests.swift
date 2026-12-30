@@ -1,4 +1,5 @@
 import PDFKit
+import Vision
 import XCTest
 @testable import FolioScanKit
 
@@ -97,5 +98,21 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(text.contains("Invoice"))
         let hits = try await library.list(query: "invoice")
         XCTAssertEqual(hits.files.map(\.title), ["March"])
+    }
+}
+
+extension DocumentTests {
+    @MainActor func testVisionOnImageOnlyPDF() async throws {
+        let library = store()
+        let draft = try Draft()
+        let image = try draft.store(fixture("INVOICE 123"))
+        let file = try await library.create([image], title: "OCR", folder: nil)
+        let text: String
+        do {
+            text = try await library.recognize(file)
+        } catch let error as NSError where error.domain == VNErrorDomain && error.code == VNErrorCode.unsupportedRevision.rawValue {
+            throw XCTSkip("This runtime does not implement the Vision operation.")
+        }
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("invoice"))
     }
 }

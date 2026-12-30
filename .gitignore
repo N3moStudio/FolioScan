@@ -16,3 +16,12 @@ __pycache__/
 
 .build/
 .swiftpm/
+*.xcresult/
+*.framework/
+*.xcframework/
+*.dylib
+*.p8
+*.pfx
+*.provisionprofile
+*.xcarchive/
+App/Assets.xcassets/AppIcon.appiconset/Icon.png

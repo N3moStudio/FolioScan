@@ -19,7 +19,7 @@ def verify(path, build):
                 continue
             if not name.startswith(APP) or ".." in PurePosixPath(name).parts:
                 raise ValueError("Unexpected payload path")
-            if name.lower().endswith((".ipa", ".mobileprovision", ".p12", ".pem", ".key", ".cer", ".zip")):
+            if name.lower().endswith((".ipa", ".mobileprovision", ".p12", ".pem", ".key", ".cer", ".zip", ".p8", ".pfx", ".provisionprofile")):
                 raise ValueError("Unexpected embedded material")
             inner = name[len(APP):]
             if any(part.lower().endswith((".app", ".appex", ".xctest")) for part in inner.split("/")):

@@ -76,3 +76,22 @@ final class AccessTests: XCTestCase {
         XCTAssertEqual(CameraPermission.restricted.action(supported: true), .explainDenial)
     }
 }
+
+extension AccessTests {
+    @MainActor func testDismissDuringChallengeAndRetry() async {
+        let gate = AccessGate()
+        gate.becameActive()
+        let old = Challenge {
+            gate.lock()
+            await gate.unlock(using: Challenge { false }, reason: "Retry")
+            return true
+        }
+        await gate.unlock(using: old, reason: "First")
+        XCTAssertTrue(old.invalidated)
+        XCTAssertFalse(gate.isOpen)
+        XCTAssertNotNil(gate.message)
+        await gate.unlock(using: Challenge { true }, reason: "New")
+        XCTAssertNil(gate.message)
+        XCTAssertTrue(gate.isOpen)
+    }
+}

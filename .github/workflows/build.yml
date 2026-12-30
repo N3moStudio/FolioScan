@@ -27,7 +27,7 @@ jobs:
       - name: Verify public inputs and test packaging tools
         run: |
           set -euo pipefail
-          if git ls-files | grep -Ei '\.(ipa|mobileprovision|p12|cer|pem|key|zip|dylib)$|\.(app|framework|xcframework)/'; then
+          if git ls-files | grep -Ei '\.(ipa|mobileprovision|p12|p8|pfx|cer|pem|key|zip|dylib|provisionprofile)$|\.(app|framework|xcframework)/'; then
             echo "Unexpected private inputs or binaries"
             exit 1
           fi

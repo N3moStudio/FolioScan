@@ -1,31 +1,22 @@
 # FolioScan
 
-An iPhone document scanner for iOS 17 and later. The app opens on Scans. The **II** row in **Settings → About** shows Instagram availability and lets you check device authentication.
+FolioScan is an iPhone document scanner and a reusable iOS 17+ Swift framework. The app opens directly in **Scans**. No account, subscription, analytics service or server is required.
 
-**The standalone build does not include Instagram.** It does not open another app, use a web view, handle account credentials or incorporate any third-party IPA. Device authentication uses Face ID or the system passcode. No test PIN is stored.
+**Instagram is unavailable in this build.** The native demonstration host at **Settings → About → II** uses Face ID or the device passcode to open temporary session notes. Locking closes the notes and discards their contents. This exercises the host contract without accessing Instagram. See the [integration assessment and host API](docs/Integration.md) for the 460.0.0 findings, source references and remaining requirements.
 
-## Try the scanner
+## Work with documents
 
-Push these sources to the main branch or run **Actions → Build FolioScan for iPhone**. The macOS job uses XcodeGen to create the project and builds an unsigned iPhone package. The artifact contains the scanner IPA and its SHA-256 checksum. It is public for three days in a public repository. Sign the scanner using your normal iOS development setup before installing. No signing credentials are needed by CI.
+1. Tap **Scan document** on a supported iPhone. VisionKit handles page detection, corner adjustment and perspective correction. Use the photo button to import images in selection order.
+2. Set a name, rotate pages and use **Edit** to reorder or delete them. Save the PDF. An existing file with that name stays intact.
+3. Open a document to zoom, share, edit pages or recognize text. Recognition runs on demand. Select or share the result, or search by recognized text later. Searching from Scans includes folders.
+4. Use **More actions** in the preview to append PDFs in selection order, split after a page, compress a copy or save to Files. Editing and merging create new PDFs. Compression rasterizes pages and may lose detail. It saves only when the copy is smaller.
+5. Use the folder button to create a folder. The menu beside a document supports moving, renaming, sharing and deletion. Empty folders can be deleted with a swipe.
 
-1. Tap **Scan document** and photograph two test pages. Review the corners and accept the scans.
-2. Use **Edit** to reorder pages, name the PDF and save. Open it, zoom and share a copy to Files.
-3. Relaunch and search for the title. Saving another file with that name should leave the first PDF intact.
-4. Open **Settings → About → II**. Cancel the prompt and confirm no success state is shown. Try again using Face ID or your device passcode.
-5. Send the app to the background. Return to the scanner and verify that Settings requires authentication again.
-6. Swipe on a document to test deletion and cancellation.
+Existing PDFs in Documents/Scans are discovered directly. New PDFs, temporary images and recognized text are written with complete file protection. Text lives in a hidden sidecar that moves and deletes with the document. Sharing the PDF does not share this index. The device authentication gate applies only to the host destination. Export important PDFs before uninstalling.
 
-Scans live in the app’s local Documents folder. Export important scans before uninstalling. Large batches are held in memory during review, so start with a few pages.
+## Build and test
 
-## Native integration
-
-The Swift package exposes `FolioScanKit` for an iOS project that has its own authorized native destination. Use `FolioScanHome()` for standalone mode. The `FolioScanHome(instagram:)` initializer accepts a SwiftUI view builder, which runs after authentication. The host supplies that view and must include camera and Face ID usage descriptions. A compiled IPA cannot be passed as a SwiftUI view.
-
-The access check protects the destination inside this view. It does not control another installed app, encrypt documents, or authorize Instagram accounts. Linux runs state-transition tests, syntax checks and metadata tests. The macOS workflow compiles the iPhone app and checks the arm64 binary and permission strings.
-
-## Local build on macOS
-
-Install Xcode and XcodeGen. Run the following from the project root.
+On macOS, install Xcode with an iOS SDK and XcodeGen. Generate the app icon and project from the repository root.
 
 ```sh
 xcrun swift Tools/Icon.swift
@@ -33,10 +24,20 @@ xcodegen generate
 open FolioScan.xcodeproj
 ```
 
-Choose a development team in Signing & Capabilities and run on an iPhone. Camera capture needs a supported physical device.
+Select the FolioScan scheme. Use **Product → Test** with an iPhone simulator. For a physical phone, use an authorized development team and provisioning profile. The app and framework must be signed together. See the [verification checklist](docs/Verification.md).
 
-## Check a version privately
+On Linux, run the portable checks with a Swift toolchain and Python 3.
 
-Run `python3 Tools/metadata.py /path/to/file.ipa` or supply the main Info.plist. Only the bundle identifier, release, build and minimum OS are printed. This cannot verify authenticity or runtime compatibility. Run `python3 -m unittest discover -s Tools` to check the reader with synthetic files.
+```sh
+swift test -Xswiftc -use-ld=lld
+swiftc -frontend -parse Sources/*.swift Sources/iOS/*.swift App/*.swift
+python3 -m unittest discover -s Tools -v
+```
 
-Keep private files, signing material, other apps and downloads outside this public repository. The workflow checks for accidental inclusions after a push, by which point committed files are already public.
+[Check scanner and authentication](https://github.com/N3moStudio/FolioScan/actions/workflows/verify.yml) runs portable tests on Linux. [Build FolioScan for iPhone](https://github.com/N3moStudio/FolioScan/actions/workflows/build.yml) uses a standard macOS runner, compiles the native framework and app, checks both ARM64 binaries, validates metadata and packages an **unsigned scanner demo**. Both workflows support **Run workflow**. The native job prefers an iPhone 17 Pro Max simulator and records a skip if no compatible iPhone is available.
+
+The native workflow uploads only the scanner demo IPA and SHA256SUMS for three days. Check the simulator step separately because packaging precedes those tests. Download the artifact from the run, extract it and run `shasum -a 256 -c SHA256SUMS` in its directory. An unsigned IPA cannot be installed directly. No private signing credentials are requested in Actions.
+
+## Keep private inputs private
+
+Keep third-party binaries, provisioning profiles, certificates and credentials outside this checkout and every public artifact. A workflow check after a push cannot prevent publication of committed files. For an optional local metadata check use `python3 Tools/metadata.py /private/path/to/app.ipa` or supply the main Info.plist. The reader prints only the bundle ID, version, build and minimum OS. These values do not establish authenticity or compatibility.

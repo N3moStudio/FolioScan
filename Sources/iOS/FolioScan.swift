@@ -25,6 +25,7 @@ public struct FolioScanHome: View {
 
     public var body: some View {
         LibraryView(destination: destination)
+            .task { await Task.detached(priority: .utility) { Draft.prepare() }.value }
             .tint(Color(uiColor: UIColor { traits in
                 traits.userInterfaceStyle == .dark
                     ? UIColor(red: 0.24, green: 0.89, blue: 0.76, alpha: 1)

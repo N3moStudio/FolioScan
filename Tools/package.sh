@@ -5,7 +5,7 @@ kit="$app/Frameworks/FolioScanKit.framework"
 for binary in "$app/FolioScan" "$kit/FolioScanKit"; do
     test -x "$binary"
     xcrun lipo -verify_arch arm64 "$binary"
-    xcrun vtool -show-build "$binary" | grep -E 'platform IOS$'
+    xcrun vtool -show-build "$binary" | grep -E 'platform IOS[[:space:]]*$'
 done
 mkdir -p build/Payload
 ditto "$app" build/Payload/FolioScan.app
